@@ -1,0 +1,14 @@
+.git
+.github
+__pycache__/
+*.pyc
+*.pyo
+*.log
+output_*/
+tests/
+docs/
+demo/
+projects/
+htmlcov/
+.pytest_cache/
+mineru.egg-info/

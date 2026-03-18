@@ -1,0 +1,109 @@
+services:
+  mineru-web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: mineru-web:stable
+    container_name: mineru-web
+    restart: unless-stopped
+    depends_on:
+      - mineru-api
+    ports:
+      - 8080:80
+    environment:
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      NO_PROXY: "localhost,127.0.0.1,mineru-api,mineru-web,100.64.0.0/10,100.123.165.120"
+      no_proxy: "localhost,127.0.0.1,mineru-api,mineru-web,100.64.0.0/10,100.123.165.120"
+    volumes:
+      - ./frontend/dist:/app/dist
+
+  mineru-openai-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        MODEL_BASE_IMAGE: ${MODEL_BASE_IMAGE:-mineru-model-base:cached}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    image: mineru-source:stable
+    container_name: mineru-openai-server
+    restart: unless-stopped
+    profiles: ["openai-server"]
+    ports:
+      - 30000:30000
+    environment:
+      MINERU_MODEL_SOURCE: local
+      VLLM_USE_V1: "0"
+    working_dir: /workspace
+    volumes:
+      - ./docker-output:/workspace/output
+    entrypoint: mineru-openai-server
+    command:
+      - --engine
+      - vllm
+      - --host
+      - 0.0.0.0
+      - --port
+      - "30000"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    ipc: host
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:30000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+
+  mineru-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        MODEL_BASE_IMAGE: ${MODEL_BASE_IMAGE:-mineru-model-base:cached}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    image: mineru-source:stable
+    container_name: mineru-api
+    restart: unless-stopped
+    ports:
+      - 8000:8000
+    environment:
+      MINERU_MODEL_SOURCE: local
+      VLLM_USE_V1: "0"
+      MINERU_API_ENABLE_FASTAPI_DOCS: "1"
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      NO_PROXY: "localhost,127.0.0.1,mineru-api,mineru-web,100.64.0.0/10,100.123.165.120"
+      no_proxy: "localhost,127.0.0.1,mineru-api,mineru-web,100.64.0.0/10,100.123.165.120"
+    working_dir: /workspace
+    volumes:
+      - ./docker-output:/workspace/output
+    entrypoint: mineru-api
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
